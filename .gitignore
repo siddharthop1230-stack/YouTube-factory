@@ -50,6 +50,7 @@ desktop.ini
 # Test coverage
 coverage/
 .nyc_output/
+.github-state/
 
 # Build outputs
 dist/

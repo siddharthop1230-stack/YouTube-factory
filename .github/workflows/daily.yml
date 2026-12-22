@@ -1,34 +1,108 @@
-name: Daily Viral Short Factory
+name: Daily YouTube Autopilot
+
 on:
   schedule:
-    - cron: '0 12 * * *' # 12:00 UTC = 5:30 PM IST
-      timezone: "Asia/Kolkata" 
-  workflow_dispatch: 
+    - cron: '0 10 * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: youtube-autopilot
+  cancel-in-progress: false
 
 jobs:
-  build-video:
+  build-and-publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      DEFAULT_PRIVACY_STATUS: private
+      SHORT_PRIVACY_STATUS: public
+      VIDEO_PROVIDER: slideshow
+      AI_IMAGE_GENERATION_ENABLED: 'false'
+      GENERATION_STAGE_MAX_ATTEMPTS: '1'
+      MAX_CONCURRENT_JOBS: '1'
+      AUTOMATION_LENGTH: short
+      CHANNEL_NAME: ${{ vars.CHANNEL_NAME }}
+      TARGET_AUDIENCE: ${{ vars.TARGET_AUDIENCE }}
+      AUTOMATION_TOPIC: ${{ vars.AUTOMATION_TOPIC }}
+      AUTOMATION_STYLE: ${{ vars.AUTOMATION_STYLE }}
+
     steps:
-      - name: Get my code
+      - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: 20
+          cache: npm
 
-      - name: Install FFmpeg & Fonts
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-liberation
-      
-      - name: Install packages
-        run: npm install
-
-      - name: Run the Factory
+      - name: Verify required secrets
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
-        run: node multi-agent.js
+          STATE_ENCRYPTION_KEY: ${{ secrets.STATE_ENCRYPTION_KEY }}
+        run: |
+          test -n "$GEMINI_API_KEY" || { echo "Add the GEMINI_API_KEY Actions secret."; exit 1; }
+          test -n "$YT_CLIENT_ID" || { echo "Add the YT_CLIENT_ID Actions secret."; exit 1; }
+          test -n "$YT_CLIENT_SECRET" || { echo "Add the YT_CLIENT_SECRET Actions secret."; exit 1; }
+          test -n "$YT_REFRESH_TOKEN" || { echo "Add the YT_REFRESH_TOKEN Actions secret."; exit 1; }
+          test -n "$STATE_ENCRYPTION_KEY" || { echo "Add the STATE_ENCRYPTION_KEY Actions secret."; exit 1; }
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Install Chromium for slideshow rendering
+        run: npx playwright install --with-deps chromium
+
+      - name: Restore encrypted application state
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATE_ENCRYPTION_KEY: ${{ secrets.STATE_ENCRYPTION_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p .github-state
+          while IFS= read -r run_id; do
+            [ -n "$run_id" ] || continue
+            artifact_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts" --jq '[.artifacts[] | select(.name == "youtube-agent-state" and .expired == false)] | .[0].id // empty')"
+            if [ -n "$artifact_id" ]; then
+              gh run download "$run_id" --name youtube-agent-state --dir .github-state
+              node scripts/actions-state.js restore .github-state/state.enc
+              exit 0
+            fi
+          done < <(gh run list --workflow daily.yml --status completed --limit 20 --json databaseId --jq '.[].databaseId')
+          echo "No previous state artifact; starting with a new database."
+
+      - name: Prepare YouTube OAuth credentials
+        id: credentials
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: node scripts/actions-credentials.js
+
+      - name: Generate and publish one public Short
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: node scripts/actions-publish.js
+
+      - name: Save encrypted application state
+        if: always() && steps.credentials.outcome == 'success'
+        id: save-state
+        env:
+          STATE_ENCRYPTION_KEY: ${{ secrets.STATE_ENCRYPTION_KEY }}
+        run: node scripts/actions-state.js save .github-state/state.enc
+
+      - name: Upload encrypted application state
+        if: always() && steps.save-state.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: youtube-agent-state
+          path: .github-state/state.enc
+          if-no-files-found: error
+          retention-days: 7

@@ -1,10 +1,46 @@
 {
-  "name": "youtube-factory",
-  "version": "2.0.0",
-  "main": "run-one-video.js",
+  "name": "youtube-automation-agent",
+  "version": "2.11.0",
+  "description": "Open-source YouTube video generation and publishing agent",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "demo": "node index.js --demo",
+    "setup": "node setup.js",
+    "walkthrough": "node walkthrough.js",
+    "scheduler": "node schedules/daily-automation.js",
+    "test": "node test.js && node --test tests/actions-state.test.js",
+    "lint": "eslint ."
+  },
   "dependencies": {
-    "googleapis": "^126.0.1",
-    "edge-tts-universal": "^1.0.2",
-    "node-fetch": "^3.3.2"
+    "@google-cloud/local-auth": "^3.0.0",
+    "@google/genai": "^2.9.0",
+    "axios": "^1.7.0",
+    "chalk": "^4.1.2",
+    "dotenv": "^16.3.1",
+    "express": "^4.18.2",
+    "form-data": "^4.0.4",
+    "googleapis": "^173.0.0",
+    "inquirer": "^8.2.6",
+    "microsoft-cognitiveservices-speech-sdk": "^1.45.0",
+    "moment": "^2.29.4",
+    "node-cron": "^3.0.2",
+    "openai": "^6.0.0",
+    "playwright": "^1.54.2",
+    "replicate": "^1.4.0",
+    "sharp": "^0.34.5",
+    "sqlite3": "^5.1.6",
+    "winston": "^3.11.0"
+  },
+  "optionalDependencies": {
+    "ffmpeg-static": "^5.2.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.4",
+    "eslint": "9.39.4",
+    "nodemon": "^3.0.2"
+  },
+  "engines": {
+    "node": ">=18.0.0"
   }
 }

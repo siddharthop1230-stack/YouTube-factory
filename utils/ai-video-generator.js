@@ -249,7 +249,10 @@ class AIVideoGenerator {
     this.logger.info(`Generating ${count} visual assets with style: ${style}`);
 
     try {
-      if (!this.openai && !this.gemini) {
+      if (
+        process.env.AI_IMAGE_GENERATION_ENABLED === 'false' ||
+        (!this.openai && !this.gemini)
+      ) {
         return await this.simulateVisualAssets(prompt, style, count);
       }
 
@@ -998,7 +1001,10 @@ class AIVideoGenerator {
     this.logger.info('Generating custom thumbnail...');
 
     try {
-      if (!this.openai && !this.gemini) {
+      if (
+        process.env.AI_IMAGE_GENERATION_ENABLED === 'false' ||
+        (!this.openai && !this.gemini)
+      ) {
         return await this.simulateThumbnailGeneration(script, style);
       }
 
