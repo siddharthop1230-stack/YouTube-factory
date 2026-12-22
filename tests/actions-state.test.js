@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 const { decryptState, encryptState, restoreState, saveState } = require('../scripts/actions-state');
+const { withApprovalDisabled } = require('../scripts/actions-publish');
 const { AIVideoGenerator } = require('../utils/ai-video-generator');
 
 test('encrypted state rejects tampering', () => {
@@ -13,6 +14,32 @@ test('encrypted state rejects tampering', () => {
   const encrypted = encryptState(Buffer.from('private data'), key);
   encrypted[encrypted.length - 1] ^= 1;
   assert.throws(() => decryptState(encrypted, key));
+});
+
+test('one-shot publishing restores the saved human-approval setting on success and failure', async () => {
+  const settings = { approval_required: 'true' };
+  const db = {
+    async getSetting(key) {
+      return settings[key];
+    },
+    async setSetting(key, value) {
+      settings[key] = value;
+    }
+  };
+
+  await withApprovalDisabled(db, async () => {
+    assert.equal(settings.approval_required, 'false');
+  });
+  assert.equal(settings.approval_required, 'true');
+
+  await assert.rejects(
+    withApprovalDisabled(db, async () => {
+      assert.equal(settings.approval_required, 'false');
+      throw new Error('generation failed');
+    }),
+    /generation failed/
+  );
+  assert.equal(settings.approval_required, 'true');
 });
 
 test('Actions state preserves databases without generated media', () => {
