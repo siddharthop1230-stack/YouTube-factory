@@ -1,12 +1,12 @@
 # YouTube Automation Agent
 
-**The open-source AI agent that runs a YouTube channel end to end, with you approving every video before it goes out.**
+**The open-source AI agent for running a YouTube channel end to end, with human-reviewed defaults and an optional scheduled autopilot.**
 
 It researches topics, writes scripts, generates narration and visuals, assembles real MP4s, writes titles, descriptions and tags, schedules approved videos, and learns from analytics and from what your audience says. It runs on your own machine with your own API keys.
 
 [![CI](https://github.com/darkzOGx/youtube-automation-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/darkzOGx/youtube-automation-agent/actions/workflows/ci.yml)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Node.js 18.17+](https://img.shields.io/badge/node-18.17%2B-43853d.svg)](package.json)
+[![Node.js 20.17+](https://img.shields.io/badge/node-20.17%2B-43853d.svg)](package.json)
 [![Releases](https://img.shields.io/github/v/release/darkzOGx/youtube-automation-agent?label=release)](https://github.com/darkzOGx/youtube-automation-agent/releases)
 
 ![The operator console: videos waiting for your decision, a generation job in progress, and the publishing calendar](assets/screenshots/overview.png)
@@ -19,7 +19,7 @@ It researches topics, writes scripts, generates narration and visuals, assembles
 
 ## Why it's different
 
-- **You approve before anything is published.** Finished videos wait for fact review, media-rights confirmation, and your approval. Turning on autonomy doesn't skip those checks.
+- **Human review is the default.** Finished videos wait for fact review, media-rights confirmation, and your approval. The optional GitHub Actions autopilot explicitly skips final approval for its scheduled output, but keeps quality, rights, provenance, and upload-safety checks.
 - **Real output only.** Simulated or placeholder media is clearly marked and can never be approved or uploaded.
 - **Self-hosted.** Your keys, media, and channel data stay on your machine.
 - **Learns from evidence, with your sign-off.** Lessons from analytics, retention curves, and comments shape future videos only after you approve them.
@@ -29,7 +29,7 @@ It researches topics, writes scripts, generates narration and visuals, assembles
 
 You need:
 
-- Node.js 18.17 or newer
+- Node.js 20.17 or newer
 - A Google account and YouTube Data API credentials ([setup steps](#youtube-credentials))
 - An API key for at least one [text provider](docs/providers.md#text). Gemini has free tiers for text and narration.
 
@@ -135,7 +135,9 @@ Add these repository **Actions secrets** under **Settings → Secrets and variab
 
 Keep all keys in Actions Secrets, never in the repository or chat. The workflow encrypts the app database before saving it as a seven-day Actions artifact so each run can resume with channel settings and publishing history; generated media is not retained on the runner after the run. Optional Actions variables are `CHANNEL_NAME`, `TARGET_AUDIENCE`, `AUTOMATION_TOPIC`, and `AUTOMATION_STYLE`. If no topic is set, the app chooses one.
 
-Automatic public publishing skips the human approval step, but keeps source-quality, real-video, narration, provenance, metadata, and uncertain-upload checks. A failed gate stops the run instead of uploading a placeholder or retrying an upload whose result is unknown. The source video remains private; only the rendered Short is uploaded publicly. Factual claims without verified evidence still block publishing, and this workflow does not automatically fact-check them. The workflow does not guarantee that each run will publish: provider quotas, OAuth, or content checks can block it.
+Automatic public publishing skips the human approval step only for the scheduled Actions generation; it does not change the saved dashboard approval preference. It keeps source-quality, real-video, narration, provenance, metadata, and uncertain-upload checks. A failed gate stops the run instead of uploading a placeholder or retrying an upload whose result is unknown. The source video remains private; only the rendered Short is uploaded publicly. The workflow will start at most one generation job in any 24-hour window, including manual retries. Factual claims without verified evidence still block publishing, and this workflow does not automatically fact-check them. The workflow does not guarantee that each run will publish: provider quotas, OAuth, or content checks can block it.
+
+The workflow uses Gemini text generation and narration. A Google API key does not itself guarantee zero cost: free-tier eligibility and quotas depend on the selected models and Google account; billing-enabled projects may incur charges. Check Google AI Studio / Cloud billing and set provider quotas before relying on unattended runs.
 
 ## Docs
 

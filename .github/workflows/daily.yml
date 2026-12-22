@@ -20,6 +20,7 @@ jobs:
     env:
       DEFAULT_PRIVACY_STATUS: private
       SHORT_PRIVACY_STATUS: public
+      YOUTUBE_AUTOPILOT_AUTO_APPROVE: 'true'
       VIDEO_PROVIDER: slideshow
       AI_IMAGE_GENERATION_ENABLED: 'false'
       GENERATION_STAGE_MAX_ATTEMPTS: '1'

@@ -1,15 +1,5 @@
 'use strict';
 
-async function withApprovalDisabled(db, operation) {
-  const approvalRequired = await db.getSetting('approval_required');
-  await db.setSetting('approval_required', 'false');
-  try {
-    return await operation();
-  } finally {
-    await db.setSetting('approval_required', approvalRequired);
-  }
-}
-
 async function runGenerationAndPublish(agent) {
   if (process.env.DEFAULT_PRIVACY_STATUS !== 'private') {
     throw new Error('DEFAULT_PRIVACY_STATUS must be private so the landscape source video is never published');
@@ -24,6 +14,15 @@ async function runGenerationAndPublish(agent) {
   );
   if (unresolvedUploads.length > 0) {
     throw new Error('Resolve the previous YouTube upload before starting another public publish run');
+  }
+
+  const recentRuns = await agent.db.getAllRows(
+    `SELECT id FROM generation_jobs
+     WHERE source = ? AND created_at >= datetime('now', '-24 hours')`,
+    ['scheduler']
+  );
+  if (recentRuns.length > 0) {
+    throw new Error('The autopilot already started a generation job in the last 24 hours');
   }
 
   const job = await agent.startGenerationJob({
@@ -64,7 +63,7 @@ async function main() {
     if (!agent.agents.publishing) throw new Error('YouTube OAuth is not configured for automatic publishing');
 
     await agent.scheduler?.stopAutomation();
-    await withApprovalDisabled(agent.db, () => runGenerationAndPublish(agent));
+    await runGenerationAndPublish(agent);
   } finally {
     try {
       await agent.scheduler?.stopAutomation();
@@ -81,4 +80,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { main, runGenerationAndPublish, withApprovalDisabled };
+module.exports = { main, runGenerationAndPublish };
