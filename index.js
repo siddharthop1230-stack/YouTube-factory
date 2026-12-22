@@ -1309,7 +1309,10 @@ class YouTubeAutomationAgent {
       source: input.source || 'manual'
     });
 
-    const work = this.runGenerationJob(job.id, validation.value)
+    const work = this.runGenerationJob(job.id, {
+      ...validation.value,
+      source: input.source || 'manual'
+    })
       .catch(error => this.logger.error(`Generation job ${job.id} failed:`, error))
       .finally(() => this.activeJobs.delete(job.id));
     this.activeJobs.set(job.id, work);
@@ -1360,6 +1363,7 @@ class YouTubeAutomationAgent {
       topic: job.topic,
       style: job.style,
       length: job.length || 'medium',
+      source: job.source || 'manual',
       strategyContext: job.details?.strategyContext || {}
     };
     const updated = await this.db.updateGenerationJob(job.id, {
@@ -1411,7 +1415,8 @@ class YouTubeAutomationAgent {
       await this.db.updateGenerationJob(jobId, { status: 'running', progress: 2, error: null, completedAt: null });
       const result = await this.generateContent(input.topic, input.style, input.length, {
         jobId,
-        strategyContext: input.strategyContext
+        strategyContext: input.strategyContext,
+        source: input.source
       });
       await this.db.updateGenerationJob(jobId, {
         status: 'completed',
@@ -1459,7 +1464,11 @@ class YouTubeAutomationAgent {
 
   async generateContent(topic = null, style = null, length = 'medium', options = {}) {
     this.logger.info('Starting content generation pipeline...');
-    const { jobId = null, strategyContext: rawStrategyContext = {} } = options;
+    const {
+      jobId = null,
+      strategyContext: rawStrategyContext = {},
+      source = 'manual'
+    } = options;
     const strategyContext = rawStrategyContext || {};
     const profile = await this.db.getChannelProfile() || {};
     const lengthLabels = { short: '2-4 minutes', medium: '8-12 minutes', long: '15-20 minutes' };
@@ -1539,7 +1548,10 @@ class YouTubeAutomationAgent {
 
     // Step 6: Quality and approval gate
     return this.runGenerationStage(jobId, 'quality_review', 90, async () => {
-      const approvalRequired = await this.db.getSetting('approval_required') !== 'false';
+      const autopilotApproval = source === 'scheduler' &&
+        process.env.YOUTUBE_AUTOPILOT_AUTO_APPROVE === 'true';
+      const approvalRequired = !autopilotApproval &&
+        await this.db.getSetting('approval_required') !== 'false';
       const packagingExperiment = approvalRequired
         ? await this.preparePackagingExperiment(thumbnail, productionData, seoData, script)
         : null;

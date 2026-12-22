@@ -227,10 +227,11 @@ class SetupWalkthrough {
   async stepSystemCheck() {
     this.header(1, 'Checking your system');
 
-    const nodeMajor = parseInt(process.versions.node.split('.')[0], 10);
-    console.log(nodeMajor >= 18
+    const [nodeMajor, nodeMinor] = process.versions.node.split('.').map(Number);
+    const supportedNode = nodeMajor > 20 || (nodeMajor === 20 && nodeMinor >= 17);
+    console.log(supportedNode
       ? chalk.green(`  ✓ Node.js ${process.versions.node}`)
-      : chalk.red(`  ✗ Node.js ${process.versions.node} — version 18+ is required (https://nodejs.org)`));
+      : chalk.red(`  ✗ Node.js ${process.versions.node} — version 20.17+ is required (https://nodejs.org)`));
 
     const ffmpegOk = await checkFFmpeg();
     console.log(ffmpegOk

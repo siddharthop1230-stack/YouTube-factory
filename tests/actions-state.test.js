@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 const { decryptState, encryptState, restoreState, saveState } = require('../scripts/actions-state');
-const { runGenerationAndPublish, withApprovalDisabled } = require('../scripts/actions-publish');
+const { runGenerationAndPublish } = require('../scripts/actions-publish');
 const { AIVideoGenerator } = require('../utils/ai-video-generator');
 
 test('encrypted state rejects tampering', () => {
@@ -14,32 +14,6 @@ test('encrypted state rejects tampering', () => {
   const encrypted = encryptState(Buffer.from('private data'), key);
   encrypted[encrypted.length - 1] ^= 1;
   assert.throws(() => decryptState(encrypted, key));
-});
-
-test('one-shot publishing restores the saved human-approval setting on success and failure', async () => {
-  const settings = { approval_required: 'true' };
-  const db = {
-    async getSetting(key) {
-      return settings[key];
-    },
-    async setSetting(key, value) {
-      settings[key] = value;
-    }
-  };
-
-  await withApprovalDisabled(db, async () => {
-    assert.equal(settings.approval_required, 'false');
-  });
-  assert.equal(settings.approval_required, 'true');
-
-  await assert.rejects(
-    withApprovalDisabled(db, async () => {
-      assert.equal(settings.approval_required, 'false');
-      throw new Error('generation failed');
-    }),
-    /generation failed/
-  );
-  assert.equal(settings.approval_required, 'true');
 });
 
 test('daily publishing renders and uploads one public Short while keeping the source private', async () => {
@@ -93,6 +67,35 @@ test('daily publishing renders and uploads one public Short while keeping the so
       privacyStatus: 'public'
     }]);
     assert.deepEqual(calls[4], ['publish', 'short-1', { publishNow: true }]);
+  } finally {
+    if (originalPrivacy === undefined) delete process.env.DEFAULT_PRIVACY_STATUS;
+    else process.env.DEFAULT_PRIVACY_STATUS = originalPrivacy;
+    if (originalShortPrivacy === undefined) delete process.env.SHORT_PRIVACY_STATUS;
+    else process.env.SHORT_PRIVACY_STATUS = originalShortPrivacy;
+  }
+});
+
+test('daily publishing refuses another generation within 24 hours', async () => {
+  const originalPrivacy = process.env.DEFAULT_PRIVACY_STATUS;
+  const originalShortPrivacy = process.env.SHORT_PRIVACY_STATUS;
+  process.env.DEFAULT_PRIVACY_STATUS = 'private';
+  process.env.SHORT_PRIVACY_STATUS = 'public';
+  let generationStarted = false;
+  const agent = {
+    db: {
+      async getAllRows(query) {
+        return query.includes('generation_jobs') ? [{ id: 'recent-job' }] : [];
+      }
+    },
+    async startGenerationJob() {
+      generationStarted = true;
+      throw new Error('Generation must not start');
+    }
+  };
+
+  try {
+    await assert.rejects(runGenerationAndPublish(agent), /already started a generation job in the last 24 hours/);
+    assert.equal(generationStarted, false);
   } finally {
     if (originalPrivacy === undefined) delete process.env.DEFAULT_PRIVACY_STATUS;
     else process.env.DEFAULT_PRIVACY_STATUS = originalPrivacy;
