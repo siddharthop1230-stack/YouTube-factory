@@ -123,7 +123,7 @@ Details are in the [feature guide](docs/features.md#automation-schedule).
 
 ### GitHub Actions daily autopilot
 
-The [daily workflow](.github/workflows/daily.yml) runs at **10:00 UTC** and can also be started manually from **Actions → Daily YouTube Autopilot → Run workflow**. GitHub may delay scheduled starts. Each run generates and uploads one short-length video (2–4 minutes) with **public** visibility. The workflow uses the app's local slideshow renderer and local thumbnail design; AI image generation and paid AI video clips are disabled. It limits each stage to one attempt and each run to 90 minutes. Gemini text and narration still use your API key and are subject to Google's free-tier limits, quotas, and pricing.
+The [daily workflow](.github/workflows/daily.yml) runs at **10:00 UTC** and can also be started manually from **Actions → Daily YouTube Autopilot → Run workflow**. GitHub may delay scheduled starts. Each run generates a private landscape source video, renders one 9:16 Short with burned-in captions using the existing local FFmpeg workflow, then uploads only that Short with **public** visibility. The local slideshow renderer and thumbnail design are used; AI image generation and paid AI video clips are disabled. It limits each stage to one attempt and each run to 90 minutes. Gemini text and narration still use your API key and are subject to Google's free-tier limits, quotas, and pricing.
 
 Add these repository **Actions secrets** under **Settings → Secrets and variables → Actions**. The first four already match the older workflow:
 
@@ -135,7 +135,7 @@ Add these repository **Actions secrets** under **Settings → Secrets and variab
 
 Keep all keys in Actions Secrets, never in the repository or chat. The workflow encrypts the app database before saving it as a seven-day Actions artifact so each run can resume with channel settings and publishing history; generated media is not retained on the runner after the run. Optional Actions variables are `CHANNEL_NAME`, `TARGET_AUDIENCE`, `AUTOMATION_TOPIC`, and `AUTOMATION_STYLE`. If no topic is set, the app chooses one.
 
-Automatic public publishing skips the human approval step, but keeps real-video, narration, provenance, metadata, and uncertain-upload checks. A failed gate stops the run instead of uploading a placeholder or retrying an upload whose result is unknown. The workflow does not guarantee that each run will publish: provider quotas, OAuth, or content checks can block it.
+Automatic public publishing skips the human approval step, but keeps source-quality, real-video, narration, provenance, metadata, and uncertain-upload checks. A failed gate stops the run instead of uploading a placeholder or retrying an upload whose result is unknown. The source video remains private; only the rendered Short is uploaded publicly. Factual claims without verified evidence still block publishing, and this workflow does not automatically fact-check them. The workflow does not guarantee that each run will publish: provider quotas, OAuth, or content checks can block it.
 
 ## Docs
 

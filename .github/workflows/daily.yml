@@ -18,7 +18,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
-      DEFAULT_PRIVACY_STATUS: public
+      DEFAULT_PRIVACY_STATUS: private
+      SHORT_PRIVACY_STATUS: public
       VIDEO_PROVIDER: slideshow
       AI_IMAGE_GENERATION_ENABLED: 'false'
       GENERATION_STAGE_MAX_ATTEMPTS: '1'
@@ -85,7 +86,7 @@ jobs:
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
         run: node scripts/actions-credentials.js
 
-      - name: Generate and publish one public video
+      - name: Generate and publish one public Short
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: node scripts/actions-publish.js

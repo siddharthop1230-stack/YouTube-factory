@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 const { decryptState, encryptState, restoreState, saveState } = require('../scripts/actions-state');
-const { withApprovalDisabled } = require('../scripts/actions-publish');
+const { runGenerationAndPublish, withApprovalDisabled } = require('../scripts/actions-publish');
 const { AIVideoGenerator } = require('../utils/ai-video-generator');
 
 test('encrypted state rejects tampering', () => {
@@ -40,6 +40,65 @@ test('one-shot publishing restores the saved human-approval setting on success a
     /generation failed/
   );
   assert.equal(settings.approval_required, 'true');
+});
+
+test('daily publishing renders and uploads one public Short while keeping the source private', async () => {
+  const originalPrivacy = process.env.DEFAULT_PRIVACY_STATUS;
+  const originalShortPrivacy = process.env.SHORT_PRIVACY_STATUS;
+  process.env.DEFAULT_PRIVACY_STATUS = 'private';
+  process.env.SHORT_PRIVACY_STATUS = 'public';
+  const calls = [];
+  const agent = {
+    db: {
+      async getAllRows() {
+        return [];
+      }
+    },
+    async startGenerationJob(input) {
+      calls.push(['generate', input]);
+      return { id: 'job-1' };
+    },
+    async waitForGenerationJob() {
+      return { status: 'completed', productionId: 'production-1' };
+    },
+    shorts: {
+      async propose(productionId, input) {
+        calls.push(['propose', productionId, input]);
+        return [{ id: 'short-1' }];
+      },
+      async render(productionId, shortId) {
+        calls.push(['render', productionId, shortId]);
+        return { id: shortId, status: 'rendered' };
+      },
+      async approve(productionId, shortId, input) {
+        calls.push(['approve', productionId, shortId, input]);
+        return { id: shortId, status: 'scheduled' };
+      }
+    },
+    agents: {
+      publishing: {
+        async publishContent(contentId, options) {
+          calls.push(['publish', contentId, options]);
+          return { status: 'published', title: 'Test Short', youtubeUrl: 'https://youtu.be/test' };
+        }
+      }
+    }
+  };
+
+  try {
+    await runGenerationAndPublish(agent);
+    assert.deepEqual(calls.map(call => call[0]), ['generate', 'propose', 'render', 'approve', 'publish']);
+    assert.deepEqual(calls[3], ['approve', 'production-1', 'short-1', {
+      confirmed: true,
+      privacyStatus: 'public'
+    }]);
+    assert.deepEqual(calls[4], ['publish', 'short-1', { publishNow: true }]);
+  } finally {
+    if (originalPrivacy === undefined) delete process.env.DEFAULT_PRIVACY_STATUS;
+    else process.env.DEFAULT_PRIVACY_STATUS = originalPrivacy;
+    if (originalShortPrivacy === undefined) delete process.env.SHORT_PRIVACY_STATUS;
+    else process.env.SHORT_PRIVACY_STATUS = originalShortPrivacy;
+  }
 });
 
 test('Actions state preserves databases without generated media', () => {
